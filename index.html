@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>8 Dots with Drag Lines - Responsive</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%; width: 100%; overflow: hidden;
+    background: #fafafa;
+  }
+  #container {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+  }
+  .dot {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    background: #e74c3c;
+    border-radius: 50%;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.2s ease;
+  }
+  .dot:hover {
+    background-color: #c0392b;
+  }
+  svg {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+  }
+</style>
+</head>
+<body>
+  <div id="container">
+    <svg id="svgLines"></svg>
+  </div>
+
+  <script>
+    const NUM_DOTS = 8;
+    const container = document.getElementById('container');
+    const svg = document.getElementById('svgLines');
+    let dots = [];
+    let dragging = false;
+    let startDot = null;
+    let tempLine = null;
+
+    function distance(a, b) {
+      return Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
+    }
+
+    function getCenter(el) {
+      const rect = el.getBoundingClientRect();
+      const contRect = container.getBoundingClientRect();
+      return {
+        x: rect.left - contRect.left + rect.width / 2,
+        y: rect.top - contRect.top + rect.height / 2
+      };
+    }
+
+    function createLine(x1, y1, x2, y2, color = '#e74c3c') {
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      line.setAttribute("x1", x1);
+      line.setAttribute("y1", y1);
+      line.setAttribute("x2", x2);
+      line.setAttribute("y2", y2);
+      line.setAttribute("stroke", color);
+      line.setAttribute("stroke-width", 3);
+      return line;
+    }
+
+    function generatePositions() {
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+
+      const minDistanceBase = 120;
+      const minDistance = Math.min(minDistanceBase, Math.min(w, h) / 3);
+
+      const padding = 40;
+      const maxAttempts = 200;
+
+      const positions = [];
+
+      while (positions.length < NUM_DOTS) {
+        let attempt = 0;
+        let valid = false;
+        let x, y;
+
+        while (attempt < maxAttempts && !valid) {
+          x = padding + Math.random() * (w - padding * 2);
+          y = padding + Math.random() * (h - padding * 2);
+
+          valid = positions.every(pos => distance(pos, { x, y }) >= minDistance);
+          attempt++;
+        }
+
+        if (valid) {
+          positions.push({ x, y });
+        } else {
+          console.warn("Could not place all dots with enough spacing.");
+          break;
+        }
+      }
+      return positions;
+    }
+
+    function clearDots() {
+      dots.forEach(dot => container.removeChild(dot));
+      dots = [];
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+    }
+
+    function setupDots() {
+      clearDots();
+      const positions = generatePositions();
+
+      positions.forEach((pos, i) => {
+        const dot = document.createElement('div');
+        dot.classList.add('dot');
+        dot.style.left = `${pos.x}px`;
+        dot.style.top = `${pos.y}px`;
+        dot.dataset.index = i;
+        container.appendChild(dot);
+        dots.push(dot);
+
+        dot.addEventListener('mousedown', e => {
+          e.preventDefault();
+          dragging = true;
+          startDot = dot;
+          const { x, y } = getCenter(startDot);
+          tempLine = createLine(x, y, x, y, '#aaa');
+          tempLine.setAttribute('id', 'tempLine');
+          svg.appendChild(tempLine);
+        });
+      });
+    }
+
+    // Track mouse movement to update temporary line
+    document.addEventListener('mousemove', e => {
+      if (!dragging || !tempLine) return;
+      const rect = container.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      tempLine.setAttribute('x2', x);
+      tempLine.setAttribute('y2', y);
+    });
+
+    // On mouseup, if over a different dot, create permanent line
+    document.addEventListener('mouseup', e => {
+      if (!dragging) return;
+      const target = document.elementFromPoint(e.clientX, e.clientY);
+      if (
+        target &&
+        target.classList.contains('dot') &&
+        target !== startDot
+      ) {
+        const { x: x1, y: y1 } = getCenter(startDot);
+        const { x: x2, y: y2 } = getCenter(target);
+        const finalLine = createLine(x1, y1, x2, y2);
+        svg.appendChild(finalLine);
+      }
+      if (tempLine) {
+        svg.removeChild(tempLine);
+        tempLine = null;
+      }
+      dragging = false;
+      startDot = null;
+    });
+
+    // Initial setup and redraw on resize
+    function redraw() {
+      setupDots();
+    }
+    window.addEventListener('resize', redraw);
+
+    redraw();
+  </script>
+</body>
+</html>
